@@ -1,0 +1,5 @@
+{
+  "name": "edunova",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"]
+}

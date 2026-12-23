@@ -1,0 +1,121 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SchoolStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  DEACTIVATED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+  ENDED
+}
+
+enum RoleCode {
+  SUPER_ADMIN
+  SCHOOL_ADMIN
+  HEAD_TEACHER
+  EXAM_OFFICER
+  TEACHER
+  STUDENT
+  PARENT
+}
+
+model School {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  code      String       @unique
+  name      String
+  status    SchoolStatus @default(ACTIVE)
+  timezone  String       @default("Africa/Blantyre")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  members   SchoolUser[]
+  @@map("schools")
+}
+
+model User {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  email           String?        @unique
+  phone           String?        @unique
+  username        String?        @unique
+  passwordHash    String         @map("password_hash")
+  fullName        String         @map("full_name")
+  status          UserStatus     @default(ACTIVE)
+  isPlatformAdmin Boolean        @default(false) @map("is_platform_admin")
+  lastLoginAt     DateTime?      @map("last_login_at") @db.Timestamptz
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  memberships     SchoolUser[]
+  sessions        LoginSession[]
+  @@map("users")
+}
+
+model Role {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  code        RoleCode   @unique
+  name        String
+  permissions String[]
+  userRoles   UserRole[]
+  @@map("roles")
+}
+
+model SchoolUser {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  schoolId    String           @map("school_id") @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  status      MembershipStatus @default(ACTIVE)
+  displayName String?          @map("display_name")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  school      School           @relation(fields: [schoolId], references: [id])
+  user        User             @relation(fields: [userId], references: [id])
+  roles       UserRole[]
+  @@unique([schoolId, id])
+  @@unique([schoolId, userId])
+  @@map("school_users")
+}
+
+model UserRole {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  schoolId     String     @map("school_id") @db.Uuid
+  schoolUserId String     @map("school_user_id") @db.Uuid
+  roleId       String     @map("role_id") @db.Uuid
+  schoolUser   SchoolUser @relation(fields: [schoolId, schoolUserId], references: [schoolId, id])
+  role         Role       @relation(fields: [roleId], references: [id])
+  @@unique([schoolId, schoolUserId, roleId])
+  @@map("user_roles")
+}
+
+model LoginSession {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  schoolId         String?   @map("school_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash")
+  deviceId         String?   @map("device_id")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz
+  replacedById     String?   @map("replaced_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  user             User      @relation(fields: [userId], references: [id])
+  @@map("login_sessions")
+}
