@@ -1,8 +1,7 @@
 import 'dotenv/config';
 import { randomUUID } from 'crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../prisma/src/generated/prisma/client';
-// import { PrismaClient } from '../src/generated/prisma/client';
+import { PrismaClient } from '../src/generated/prisma/client';
 
 const make = (url: string) => new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 const platform = make(process.env.PLATFORM_DATABASE_URL!);
