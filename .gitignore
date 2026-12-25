@@ -6,3 +6,5 @@ edunova.zip
 apps/api/.agents/
 apps/api/.claude/
 apps/api/.windsurf/
+apps/api/dist/
+apps/api/generated/
