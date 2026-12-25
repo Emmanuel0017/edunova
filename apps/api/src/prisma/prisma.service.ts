@@ -1,8 +1,7 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { Prisma, PrismaClient } from '../../prisma/src/generated/prisma/client';
-// import { Prisma, PrismaClient } from '../generated/prisma/client';
+import { Prisma, PrismaClient } from '../generated/prisma/client';
 
 export type Tx = Prisma.TransactionClient;
 const make = (url: string) => new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
