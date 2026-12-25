@@ -50,6 +50,9 @@ model School {
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   members   SchoolUser[]
+  academicYears AcademicYear[]
+  classes       SchoolClass[]
+  subjects      Subject[]
   @@map("schools")
 }
 
@@ -90,6 +93,7 @@ model SchoolUser {
   school      School           @relation(fields: [schoolId], references: [id])
   user        User             @relation(fields: [userId], references: [id])
   roles       UserRole[]
+  teaching    TeachingAssignment[]
   @@unique([schoolId, id])
   @@unique([schoolId, userId])
   @@map("school_users")
@@ -118,4 +122,70 @@ model LoginSession {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   user             User      @relation(fields: [userId], references: [id])
   @@map("login_sessions")
+}
+
+model AcademicYear {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  name      String // e.g. 2026-2027
+  startDate DateTime @map("start_date") @db.Date
+  endDate   DateTime @map("end_date") @db.Date
+  school    School   @relation(fields: [schoolId], references: [id])
+  terms     Term[]
+  teaching  TeachingAssignment[]
+  @@unique([schoolId, id])
+  @@unique([schoolId, name])
+  @@map("academic_years")
+}
+
+model Term {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  schoolId       String       @map("school_id") @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  number         Int
+  startDate      DateTime     @map("start_date") @db.Date
+  endDate        DateTime     @map("end_date") @db.Date
+  academicYear   AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  @@unique([schoolId, academicYearId, number])
+  @@map("terms")
+}
+
+model SchoolClass {
+  id       String               @id @default(uuid(7)) @db.Uuid
+  schoolId String               @map("school_id") @db.Uuid
+  form     Int
+  name     String // e.g. 1C
+  school   School               @relation(fields: [schoolId], references: [id])
+  teaching TeachingAssignment[]
+  @@unique([schoolId, id])
+  @@unique([schoolId, name])
+  @@map("classes")
+}
+
+model Subject {
+  id       String               @id @default(uuid(7)) @db.Uuid
+  schoolId String               @map("school_id") @db.Uuid
+  code     String
+  name     String
+  school   School               @relation(fields: [schoolId], references: [id])
+  teaching TeachingAssignment[]
+  @@unique([schoolId, id])
+  @@unique([schoolId, code])
+  @@map("subjects")
+}
+
+// One row per teacher, so a subject in a class can have several.
+model TeachingAssignment {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  schoolId       String       @map("school_id") @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  classId        String       @map("class_id") @db.Uuid
+  subjectId      String       @map("subject_id") @db.Uuid
+  schoolUserId   String       @map("school_user_id") @db.Uuid
+  academicYear   AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  schoolClass    SchoolClass  @relation(fields: [schoolId, classId], references: [schoolId, id])
+  subject        Subject      @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  teacher        SchoolUser   @relation(fields: [schoolId, schoolUserId], references: [schoolId, id])
+  @@unique([schoolId, academicYearId, classId, subjectId, schoolUserId], map: "teaching_assignments_unique")
+  @@map("teaching_assignments")
 }

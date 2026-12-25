@@ -20,17 +20,17 @@ const ROLES: Record<RoleCode, { name: string; permissions: string[] }> = {
   SUPER_ADMIN: { name: 'Platform Super Admin', permissions: ['platform:manage'] },
   SCHOOL_ADMIN: {
     name: 'School Admin',
-    permissions: ['school:manage', 'users:manage', 'academics:manage', 'results:view'],
+    permissions: ['school:manage', 'users:manage', 'academics:manage', 'results:view', 'academics:view'],
   },
   HEAD_TEACHER: {
     name: 'Head Teacher',
-    permissions: ['results:view', 'results:approve', 'results:publish'],
+    permissions: ['results:view', 'results:approve', 'results:publish', 'academics:view'],
   },
   EXAM_OFFICER: {
     name: 'Exam Officer',
-    permissions: ['assessments:manage', 'results:view', 'results:process'],
+    permissions: ['assessments:manage', 'results:view', 'results:process', 'academics:view'],
   },
-  TEACHER: { name: 'Teacher', permissions: ['marks:enter', 'results:view'] },
+  TEACHER: { name: 'Teacher', permissions: ['marks:enter', 'results:view', 'academics:view'] },
   STUDENT: { name: 'Student', permissions: ['results:view-own'] },
   PARENT: { name: 'Parent/Guardian', permissions: ['results:view-child'] },
 };
