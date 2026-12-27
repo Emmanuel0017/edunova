@@ -1,10 +1,10 @@
-import { ForbiddenException, Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AccessPayload, SelectPayload } from './auth.types';
-import type { LoginDto, RefreshDto, SelectSchoolDto } from './auth.dto';
+import type { ChangePasswordDto, LoginDto, RefreshDto, SelectSchoolDto } from './auth.dto';
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -188,5 +188,21 @@ export class AuthService implements OnModuleInit {
       )
       UPDATE login_sessions SET revoked_at = now()
       WHERE id IN (SELECT id FROM chain) AND revoked_at IS NULL`;
+  }
+
+    async changePassword(userId: string, { currentPassword, newPassword }: ChangePasswordDto) {
+    const user = await this.prisma.auth.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!(await argon2.verify(user.passwordHash, currentPassword))) {
+      throw new BadRequestException('Current password is wrong');
+    }
+    await this.prisma.auth.user.update({
+      where: { id: userId },
+      data: { passwordHash: await argon2.hash(newPassword) },
+    });
+    // Signs out every device, including this one.
+    await this.prisma.auth.loginSession.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 }

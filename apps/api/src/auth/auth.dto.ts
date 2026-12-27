@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @IsString() @IsNotEmpty() @MaxLength(254)
@@ -22,4 +22,12 @@ export class SelectSchoolDto {
 export class RefreshDto {
   @IsString() @IsNotEmpty() @MaxLength(200)
   refreshToken!: string;
+}
+
+export class ChangePasswordDto {
+  @IsString() @IsNotEmpty() @MaxLength(128)
+  currentPassword!: string;
+
+  @IsString() @MinLength(10) @MaxLength(128)
+  newPassword!: string;
 }

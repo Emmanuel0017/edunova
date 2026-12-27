@@ -5,6 +5,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { AcademicsModule } from './academics/academics.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { AcademicsModule } from './academics/academics.module';
     PrismaModule,
     AuthModule,
     AcademicsModule,
+    UsersModule,
   ],
   controllers: [AppController],
 })

@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { LoginDto, RefreshDto, SelectSchoolDto } from './auth.dto';
+import { ChangePasswordDto, LoginDto, RefreshDto, SelectSchoolDto } from './auth.dto';
 import { CurrentUser } from './current-user.decorator';
 import { Public } from './public.decorator';
 import type { AccessPayload } from './auth.types';
@@ -51,5 +51,13 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: AccessPayload) {
     return user;
+  }
+
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('change-password')
+  @HttpCode(204)
+  changePassword(@CurrentUser() user: AccessPayload, @Body() dto: ChangePasswordDto) {
+    return this.auth.changePassword(user.sub, dto);
   }
 }
