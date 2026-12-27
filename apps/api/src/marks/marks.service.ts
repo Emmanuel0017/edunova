@@ -7,6 +7,7 @@ import type { RoleCode } from '../generated/prisma/client';
 import type { Tx } from '../prisma/prisma.service';
 import { TenantService } from '../prisma/tenant.service';
 import type { CreateAssessmentDto, SaveMarksDto, SheetQueryDto } from './marks.dto';
+import { assertDraft, sheetStatus } from './sheet-lock';
 import { termTotal } from './total';
 
 const MANAGE = ['assessments:manage'];
@@ -20,46 +21,55 @@ export class MarksService {
   ) {}
 
   async setCaWeight(termId: string, caWeight: number) {
-    const { count } = await this.tenant.run((tx) =>
-      tx.term.updateMany({ where: { id: termId }, data: { caWeight } }),
-    );
-    if (!count) throw new NotFoundException();
+    await this.tenant.run(async (tx) => {
+      // Blocks submissions while the weight changes (they take the shared form of this lock).
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${termId}))`;
+      if (await tx.resultSheet.count({ where: { termId, status: { not: 'DRAFT' } } })) {
+        throw new ConflictException('Results for this term are already submitted');
+      }
+      const { count } = await tx.term.updateMany({ where: { id: termId }, data: { caWeight } });
+      if (!count) throw new NotFoundException();
+    });
   }
 
   marksheet(query: SheetQueryDto, user: AccessPayload) {
-    const { termId, classId, subjectId } = query;
-    return this.tenant.run(async (tx) => {
-      const { term, form } = await this.context(tx, query, user, VIEW_ALL);
-      const assessments = await tx.assessment.findMany({
-        where: { termId, classId, subjectId },
-        include: { marks: true },
-        orderBy: [{ type: 'asc' }, { number: 'asc' }],
-      });
-      const students = await this.roster(tx, term.academicYearId, classId, subjectId, form);
+    return this.tenant.run((tx) => this.sheet(tx, query, user, VIEW_ALL));
+  }
 
-      return {
-        caWeight: term.caWeight,
-        assessments: assessments.map(({ id, type, number, maxScore }) => ({ id, type, number, maxScore })),
-        students: students.map((student) => {
-          const cells = assessments.map((a) => {
-            const mark = a.marks.find((m) => m.studentId === student.id);
-            return {
-              assessmentId: a.id,
-              type: a.type,
-              maxScore: a.maxScore,
-              score: mark?.score == null ? null : Number(mark.score),
-              absent: mark?.absent ?? false,
-              version: mark?.version ?? 0,
-            };
-          });
-          return {
-            ...student,
-            marks: cells.map(({ type, maxScore, ...cell }) => cell),
-            total: termTotal(cells, term.caWeight),
-          };
-        }),
-      };
+  /** The sheet with its totals. `anyClass` lists permissions that skip the teaching check. */
+  async sheet(tx: Tx, query: SheetQueryDto, user: AccessPayload, anyClass: string[]) {
+    const { termId, classId, subjectId } = query;
+    const { term, form } = await this.context(tx, query, user, anyClass);
+    const assessments = await tx.assessment.findMany({
+      where: { termId, classId, subjectId },
+      include: { marks: true },
+      orderBy: [{ type: 'asc' }, { number: 'asc' }],
     });
+    const students = await this.roster(tx, term.academicYearId, classId, subjectId, form);
+
+    return {
+      status: await sheetStatus(tx, query),
+      caWeight: term.caWeight,
+      assessments: assessments.map(({ id, type, number, maxScore }) => ({ id, type, number, maxScore })),
+      students: students.map((student) => {
+        const cells = assessments.map((a) => {
+          const mark = a.marks.find((m) => m.studentId === student.id);
+          return {
+            assessmentId: a.id,
+            type: a.type,
+            maxScore: a.maxScore,
+            score: mark?.score == null ? null : Number(mark.score),
+            absent: mark?.absent ?? false,
+            version: mark?.version ?? 0,
+          };
+        });
+        return {
+          ...student,
+          marks: cells.map(({ type, maxScore, ...cell }) => cell),
+          total: termTotal(cells, term.caWeight),
+        };
+      }),
+    };
   }
 
   createAssessment(dto: CreateAssessmentDto, user: AccessPayload) {
@@ -67,6 +77,7 @@ export class MarksService {
     const schoolId = this.cls.get<string>('schoolId');
     return this.tenant.run(async (tx) => {
       await this.context(tx, dto, user, MANAGE);
+      await assertDraft(tx, dto);
       return tx.assessment.create({ data: { ...dto, schoolId } });
     });
   }
@@ -75,6 +86,7 @@ export class MarksService {
     return this.tenant.run(async (tx) => {
       const assessment = await this.findAssessment(tx, id);
       await this.context(tx, assessment, user, MANAGE);
+      await assertDraft(tx, assessment);
       if (await tx.mark.count({ where: { assessmentId: id } })) {
         throw new ConflictException('Clear its marks before deleting it');
       }
@@ -88,6 +100,9 @@ export class MarksService {
     return this.tenant.run(async (tx) => {
       const assessment = await this.findAssessment(tx, assessmentId);
       const { term, form } = await this.context(tx, assessment, user, MANAGE);
+      await assertDraft(tx, assessment);
+      // Read by the history trigger.
+      await tx.$executeRaw`SELECT set_config('app.user_id', ${user.sub}, true)`;
       const { classId, subjectId, maxScore } = assessment;
       const students = await this.roster(tx, term.academicYearId, classId, subjectId, form);
       const allowed = new Set(students.map((s) => s.id));

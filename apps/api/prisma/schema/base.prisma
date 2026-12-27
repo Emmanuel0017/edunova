@@ -310,3 +310,65 @@ model Mark {
   @@unique([schoolId, assessmentId, studentId])
   @@map("marks")
 }
+
+enum SheetStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+}
+
+// One marksheet: a subject in a class for a term. No row yet means DRAFT.
+model ResultSheet {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  schoolId  String      @map("school_id") @db.Uuid
+  termId    String      @map("term_id") @db.Uuid
+  classId   String      @map("class_id") @db.Uuid
+  subjectId String      @map("subject_id") @db.Uuid
+  status    SheetStatus @default(DRAFT)
+  @@unique([schoolId, termId, classId, subjectId], map: "result_sheets_unique")
+  @@map("result_sheets")
+}
+
+// A frozen copy of a class's results, so later changes cannot alter what was released.
+model Publication {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  schoolId      String   @map("school_id") @db.Uuid
+  termId        String   @map("term_id") @db.Uuid
+  classId       String   @map("class_id") @db.Uuid
+  results       Json
+  publishedById String   @map("published_by_id") @db.Uuid
+  publishedAt   DateTime @default(now()) @map("published_at") @db.Timestamptz
+  @@unique([schoolId, termId, classId])
+  @@map("publications")
+}
+
+// Append-only: who submitted, approved, returned, published or withdrew.
+model ResultEvent {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  termId    String   @map("term_id") @db.Uuid
+  classId   String   @map("class_id") @db.Uuid
+  subjectId String?  @map("subject_id") @db.Uuid
+  action    String
+  note      String?
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  @@index([schoolId, termId, classId])
+  @@map("result_events")
+}
+
+// Append-only, written by a database trigger on every mark change.
+model MarkHistory {
+  id           BigInt   @id @default(autoincrement())
+  schoolId     String   @map("school_id") @db.Uuid
+  assessmentId String   @map("assessment_id") @db.Uuid
+  studentId    String   @map("student_id") @db.Uuid
+  oldScore     Decimal? @map("old_score") @db.Decimal(5, 2)
+  newScore     Decimal? @map("new_score") @db.Decimal(5, 2)
+  oldAbsent    Boolean? @map("old_absent")
+  newAbsent    Boolean? @map("new_absent")
+  userId       String?  @map("user_id") @db.Uuid
+  changedAt    DateTime @default(now()) @map("changed_at") @db.Timestamptz
+  @@index([schoolId, assessmentId])
+  @@map("mark_history")
+}
