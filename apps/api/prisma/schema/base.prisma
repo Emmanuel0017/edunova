@@ -53,6 +53,7 @@ model School {
   academicYears AcademicYear[]
   classes       SchoolClass[]
   subjects      Subject[]
+  students      Student[]
   @@map("schools")
 }
 
@@ -133,6 +134,7 @@ model AcademicYear {
   school    School   @relation(fields: [schoolId], references: [id])
   terms     Term[]
   teaching  TeachingAssignment[]
+  enrolments Enrolment[]
   @@unique([schoolId, id])
   @@unique([schoolId, name])
   @@map("academic_years")
@@ -157,6 +159,7 @@ model SchoolClass {
   name     String // e.g. 1C
   school   School               @relation(fields: [schoolId], references: [id])
   teaching TeachingAssignment[]
+  enrolments Enrolment[]
   @@unique([schoolId, id])
   @@unique([schoolId, name])
   @@map("classes")
@@ -188,4 +191,48 @@ model TeachingAssignment {
   teacher        SchoolUser   @relation(fields: [schoolId, schoolUserId], references: [schoolId, id])
   @@unique([schoolId, academicYearId, classId, subjectId, schoolUserId], map: "teaching_assignments_unique")
   @@map("teaching_assignments")
+}
+
+enum Sex {
+  M
+  F
+}
+
+enum StudentStatus {
+  ACTIVE
+  TRANSFERRED
+  WITHDRAWN
+  GRADUATED
+}
+
+model Student {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  schoolId        String        @map("school_id") @db.Uuid
+  admissionNumber String        @map("admission_number")
+  firstName       String        @map("first_name")
+  lastName        String        @map("last_name")
+  sex             Sex
+  status          StudentStatus @default(ACTIVE)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  school          School        @relation(fields: [schoolId], references: [id])
+  enrolments      Enrolment[]
+  @@unique([schoolId, id])
+  @@unique([schoolId, admissionNumber])
+  @@map("students")
+}
+
+// One class per student per academic year. History is kept across years.
+model Enrolment {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  schoolId       String       @map("school_id") @db.Uuid
+  studentId      String       @map("student_id") @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  classId        String       @map("class_id") @db.Uuid
+  student        Student      @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  academicYear   AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  schoolClass    SchoolClass  @relation(fields: [schoolId, classId], references: [schoolId, id])
+  @@unique([schoolId, academicYearId, studentId])
+  @@index([schoolId, academicYearId, classId])
+  @@map("enrolments")
 }
