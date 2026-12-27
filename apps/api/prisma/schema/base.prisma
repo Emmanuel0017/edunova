@@ -54,6 +54,8 @@ model School {
   classes       SchoolClass[]
   subjects      Subject[]
   students      Student[]
+  settings      SchoolSettings?
+  registrations SubjectRegistration[]
   @@map("schools")
 }
 
@@ -135,6 +137,7 @@ model AcademicYear {
   terms     Term[]
   teaching  TeachingAssignment[]
   enrolments Enrolment[]
+  registrations SubjectRegistration[]
   @@unique([schoolId, id])
   @@unique([schoolId, name])
   @@map("academic_years")
@@ -148,6 +151,9 @@ model Term {
   startDate      DateTime     @map("start_date") @db.Date
   endDate        DateTime     @map("end_date") @db.Date
   academicYear   AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  caWeight       Int          @default(40) @map("ca_weight")
+  assessments    Assessment[]
+  @@unique([schoolId, id])
   @@unique([schoolId, academicYearId, number])
   @@map("terms")
 }
@@ -160,6 +166,7 @@ model SchoolClass {
   school   School               @relation(fields: [schoolId], references: [id])
   teaching TeachingAssignment[]
   enrolments Enrolment[]
+  assessments Assessment[]
   @@unique([schoolId, id])
   @@unique([schoolId, name])
   @@map("classes")
@@ -172,6 +179,8 @@ model Subject {
   name     String
   school   School               @relation(fields: [schoolId], references: [id])
   teaching TeachingAssignment[]
+  assessments   Assessment[]
+  registrations SubjectRegistration[]
   @@unique([schoolId, id])
   @@unique([schoolId, code])
   @@map("subjects")
@@ -217,6 +226,8 @@ model Student {
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
   school          School        @relation(fields: [schoolId], references: [id])
   enrolments      Enrolment[]
+  marks           Mark[]
+  registrations   SubjectRegistration[]
   @@unique([schoolId, id])
   @@unique([schoolId, admissionNumber])
   @@map("students")
@@ -235,4 +246,67 @@ model Enrolment {
   @@unique([schoolId, academicYearId, studentId])
   @@index([schoolId, academicYearId, classId])
   @@map("enrolments")
+}
+
+model SchoolSettings {
+  schoolId              String @id @map("school_id") @db.Uuid
+  // Students in this form and above take only the subjects they register for. 5 = never.
+  subjectChoiceFromForm Int    @default(3) @map("subject_choice_from_form")
+  school                School @relation(fields: [schoolId], references: [id])
+  @@map("school_settings")
+}
+
+model SubjectRegistration {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  schoolId       String       @map("school_id") @db.Uuid
+  studentId      String       @map("student_id") @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  subjectId      String       @map("subject_id") @db.Uuid
+  school         School       @relation(fields: [schoolId], references: [id])
+  student        Student      @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  academicYear   AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  subject        Subject      @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  @@unique([schoolId, academicYearId, studentId, subjectId], map: "subject_registrations_unique")
+  @@map("subject_registrations")
+}
+
+enum AssessmentType {
+  CA
+  EXAM
+}
+
+// One per term, class and subject: up to three CAs and one end-of-term exam.
+model Assessment {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  schoolId    String         @map("school_id") @db.Uuid
+  termId      String         @map("term_id") @db.Uuid
+  classId     String         @map("class_id") @db.Uuid
+  subjectId   String         @map("subject_id") @db.Uuid
+  type        AssessmentType
+  number      Int
+  maxScore    Int            @map("max_score")
+  term        Term           @relation(fields: [schoolId, termId], references: [schoolId, id])
+  schoolClass SchoolClass    @relation(fields: [schoolId, classId], references: [schoolId, id])
+  subject     Subject        @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  marks       Mark[]
+  @@unique([schoolId, id])
+  @@unique([schoolId, termId, classId, subjectId, type, number], map: "assessments_unique")
+  @@map("assessments")
+}
+
+model Mark {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  schoolId     String     @map("school_id") @db.Uuid
+  assessmentId String     @map("assessment_id") @db.Uuid
+  studentId    String     @map("student_id") @db.Uuid
+  score        Decimal?   @db.Decimal(5, 2)
+  absent       Boolean    @default(false)
+  // Raised on every change, so one teacher cannot silently overwrite another.
+  version      Int        @default(1)
+  updatedById  String     @map("updated_by_id") @db.Uuid
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  assessment   Assessment @relation(fields: [schoolId, assessmentId], references: [schoolId, id])
+  student      Student    @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  @@unique([schoolId, assessmentId, studentId])
+  @@map("marks")
 }
