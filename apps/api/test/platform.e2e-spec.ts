@@ -16,7 +16,7 @@ describe('school onboarding (e2e)', () => {
   const tag = randomUUID().slice(0, 8);
   const password = 'correct horse battery';
   let app: INestApplication;
-  let owner: string, pendingId: string;
+  let owner: string, pendingId: string, secret: string;
 
   const http = () => request(app.getHttpServer());
   const bearer = { type: 'bearer' } as const;
@@ -71,42 +71,55 @@ describe('school onboarding (e2e)', () => {
     ]);
   });
 
-  it('registers a pending school that cannot sign in yet', async () => {
-    const dto = { ...details('mbuya'), password, billingPeriod: 'YEAR' };
+    it('registers a pending school that cannot sign in yet', async () => {
+    const dto = { ...details('mbuya'), billingPeriod: 'YEAR' };
     await http().post('/public/schools').send({ ...dto, status: 'ACTIVE' }).expect(400);
     const res = await http().post('/public/schools').send(dto).expect(201);
     expect(res.body.registrationFee).toBe(20000);
     await http().post('/public/schools').send(dto).expect(409);
-    const denied = await login(dto.username).expect(403);
-    expect(denied.body.message).toBe('Your school is awaiting approval');
+    // No password has been issued yet.
+    await login(dto.username).expect(401);
     const list = await admin('get', '?status=PENDING').expect(200);
     pendingId = list.body.find((s: any) => s.name === dto.schoolName).id;
     expect(JSON.stringify(list.body)).not.toContain('argon2');
   });
 
-  it('approves only once the fee is paid, then starts the trial', async () => {
+  it('approves only once the fee is paid, and issues the password then', async () => {
     await admin('post', `/${pendingId}/approve`).send({}).expect(409);
     await admin('post', `/${pendingId}/registration-fee`).send({ reference: 'MP123' }).expect(204);
-    await admin('post', `/${pendingId}/approve`).send({}).expect(204);
-    const { body } = await login(`mbuya-${tag}`).expect(200);
+    const approved = await admin('post', `/${pendingId}/approve`).send({}).expect(200);
+    secret = approved.body.temporaryPassword;
+    const { body } = await login(approved.body.signInWith, secret).expect(200);
     const sub = await http().get('/school/subscription').auth(body.accessToken, bearer).expect(200);
-    expect(sub.body).toMatchObject({ status: 'ACTIVE', billingPeriod: 'YEAR', estimatedPerTerm: 0 });
+    expect(sub.body).toMatchObject({
+      status: 'ACTIVE',
+      billingPeriod: 'YEAR',
+      paymentGraceDays: 14,
+      quote: { billableStudents: 100, perTerm: 70000, perYear: 178500 },
+    });
     expect(sub.body.trialEndsAt).not.toBeNull();
     // A school admin is not a platform admin.
     await http().get('/platform/schools').auth(body.accessToken, bearer).expect(403);
   });
 
-  it('lets the owner create an active pilot school with the fee waived', async () => {
-    const res = await admin('post', '').send({ ...details('pilot'), waiveFee: true }).expect(201);
-    await login(res.body.username, res.body.temporaryPassword).expect(200);
+  it('lets the owner create a pilot school and reset its admin password', async () => {
+    const dto = details('pilot');
+    const res = await admin('post', '').send({ ...dto, waiveFee: true }).expect(201);
+    await login(res.body.signInWith, res.body.temporaryPassword).expect(200);
+    const reset = await http()
+      .post('/platform/users/reset-password')
+      .auth(owner, bearer)
+      .send({ identifier: dto.phone })
+      .expect(200);
+    await login(dto.phone, reset.body.temporaryPassword).expect(200);
   });
 
   it('refuses a plan that is not on sale, and suspension ends sessions', async () => {
-    const session = (await login(`mbuya-${tag}`).expect(200)).body;
+    const session = (await login(`mbuya-${tag}`, secret).expect(200)).body;
     await admin('patch', `/${pendingId}`).send({ plan: 'PREMIUM' }).expect(400);
     await admin('patch', `/${pendingId}`).send({ plan: 'STANDARD' }).expect(204);
     await admin('patch', `/${pendingId}`).send({ status: 'SUSPENDED' }).expect(204);
     await http().post('/auth/refresh').send({ refreshToken: session.refreshToken }).expect(401);
-    await login(`mbuya-${tag}`).expect(403);
+    await login(`mbuya-${tag}`, secret).expect(403);
   });
 });

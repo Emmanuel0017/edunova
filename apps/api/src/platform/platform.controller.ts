@@ -7,7 +7,7 @@ import { RequirePermission } from '../auth/permissions.decorator';
 import { Public } from '../auth/public.decorator';
 import { SchoolStatus } from '../generated/prisma/client';
 import {
-  ApproveDto, CreateSchoolDto, FeePaidDto, RegisterSchoolDto, RejectDto, UpdateSchoolDto,
+  ApproveDto, CreateSchoolDto, FeePaidDto, NewSchoolDto, RejectDto, ResetPasswordDto, UpdateSchoolDto,
 } from './platform.dto';
 import { PlatformService } from './platform.service';
 import { SchoolService } from './school.service';
@@ -24,7 +24,7 @@ export class RegistrationController {
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60 * 60_000 } })
   @Post('schools')
-  register(@Body() dto: RegisterSchoolDto) {
+  register(@Body() dto: NewSchoolDto) {
     return this.platform.register(dto);
   }
 }
@@ -50,7 +50,7 @@ export class PlatformController {
     return this.platform.recordFee(id, dto.reference);
   }
 
-  @Post(':id/approve') @HttpCode(204)
+  @Post(':id/approve') @HttpCode(200)
   approve(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ApproveDto) {
     return this.platform.approve(id, dto);
   }
@@ -63,6 +63,18 @@ export class PlatformController {
   @Patch(':id') @HttpCode(204)
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSchoolDto) {
     return this.platform.update(id, dto);
+  }
+}
+
+@ApiBearerAuth()
+@RequirePermission('platform:manage')
+@Controller('platform/users')
+export class PlatformUsersController {
+  constructor(private readonly platform: PlatformService) {}
+
+  @Post('reset-password') @HttpCode(200)
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.platform.resetPassword(dto.identifier);
   }
 }
 

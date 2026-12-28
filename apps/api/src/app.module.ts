@@ -10,6 +10,8 @@ import { StudentsModule } from './students/students.module';
 import { MarksModule } from './marks/marks.module';
 import { ResultsModule } from './results/results.module';
 import { PlatformModule } from './platform/platform.module';
+import { AccountsModule } from './accounts/accounts.module';
+import { PortalModule } from './portal/portal.module';
 
 @Module({
   imports: [
@@ -23,6 +25,8 @@ import { PlatformModule } from './platform/platform.module';
     MarksModule,
     ResultsModule,
     PlatformModule,
+    AccountsModule,
+    PortalModule,
   ],
   controllers: [AppController],
 })

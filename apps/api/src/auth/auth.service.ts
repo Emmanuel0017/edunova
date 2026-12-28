@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AccessPayload, SelectPayload } from './auth.types';
 import type { ChangePasswordDto, LoginDto, RefreshDto, SelectSchoolDto } from './auth.dto';
+import { normalizePhone } from './credentials';
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,7 +35,7 @@ export class AuthService implements OnModuleInit {
     const id = identifier.trim();
     const lower = id.toLowerCase(); // emails and usernames must be stored in lower case
     const user = await this.prisma.auth.user.findFirst({
-      where: { OR: [{ email: lower }, { username: lower }, { phone: id }] },
+      where: { OR: [{ email: lower }, { username: lower }, { phone: { in: [id, normalizePhone(id)] } }] },
     });
 
     // Always verify something, so response time does not reveal whether the account exists.

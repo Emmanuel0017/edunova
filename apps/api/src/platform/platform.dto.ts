@@ -1,7 +1,8 @@
 import {
   IsBoolean, IsDateString, IsEmail, IsIn, IsNotEmpty, IsOptional, IsString,
-  Matches, MaxLength, MinLength,
+  Matches, MaxLength,
 } from 'class-validator';
+import { Phone } from '../auth/credentials';
 
 const PERIODS = ['TERM', 'YEAR'] as const;
 
@@ -16,22 +17,17 @@ export class NewSchoolDto {
   @IsString() @IsNotEmpty() @MaxLength(100)
   adminName!: string;
 
-  @Matches(/^[a-zA-Z][a-zA-Z0-9._-]{2,29}$/)
-  username!: string;
+  @IsOptional() @Matches(/^[a-zA-Z][a-zA-Z0-9._-]{2,29}$/)
+  username?: string;
 
   @IsEmail() @MaxLength(254)
   email!: string;
 
-  @Matches(/^\+?\d{9,15}$/)
+  @Phone()
   phone!: string;
 
   @IsOptional() @IsIn(PERIODS)
   billingPeriod?: (typeof PERIODS)[number];
-}
-
-export class RegisterSchoolDto extends NewSchoolDto {
-  @IsString() @MinLength(10) @MaxLength(128)
-  password!: string;
 }
 
 export class FeePaidDto {
@@ -71,4 +67,9 @@ export class UpdateSchoolDto {
 
   @IsOptional() @IsIn(PERIODS)
   billingPeriod?: (typeof PERIODS)[number];
+}
+
+export class ResetPasswordDto {
+  @IsString() @IsNotEmpty() @MaxLength(254)
+  identifier!: string; // email, phone or username
 }

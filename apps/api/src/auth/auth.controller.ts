@@ -6,6 +6,7 @@ import { ChangePasswordDto, LoginDto, RefreshDto, SelectSchoolDto } from './auth
 import { CurrentUser } from './current-user.decorator';
 import { Public } from './public.decorator';
 import type { AccessPayload } from './auth.types';
+import { normalizePhone } from './credentials';
 
 @Controller('auth')
 export class AuthController {
@@ -17,7 +18,7 @@ export class AuthController {
     default: {
       limit: 5,
       ttl: 60_000,
-      getTracker: (req) => `${req.ip}:${String(req.body?.identifier ?? '').toLowerCase()}`,
+      getTracker: (req) => `${req.ip}:${normalizePhone(String(req.body?.identifier ?? '').toLowerCase())}`,
     },
   })
   @Post('login')

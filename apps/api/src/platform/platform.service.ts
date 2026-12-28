@@ -1,11 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
+import { normalizePhone, temporaryPassword } from '../auth/credentials';
 import type { SchoolStatus } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import type {
-  ApproveDto, CreateSchoolDto, NewSchoolDto, RegisterSchoolDto, UpdateSchoolDto,
-} from './platform.dto';
+import type { ApproveDto, CreateSchoolDto, NewSchoolDto, UpdateSchoolDto } from './platform.dto';
 
 const TRIAL_DAYS = 120; // about one term; override when approving
 
@@ -23,32 +22,38 @@ const schoolCode = (name: string) => {
 export class PlatformService {
   constructor(private readonly prisma: PrismaService) {}
 
-  plans() {
-    return this.prisma.platform.plan.findMany({ orderBy: { pricePerStudentTerm: 'asc' } });
+  async plans() {
+    const plans = await this.prisma.platform.plan.findMany({ orderBy: { pricePerStudentTerm: 'asc' } });
+    return plans.map((p) => ({ ...p, comingSoon: !p.isAvailable }));
   }
 
-  /** Public sign-up. Nobody can use the school until it is approved. */
-  async register(dto: RegisterSchoolDto) {
-    await this.createSchool(dto, dto.password, { status: 'PENDING' });
+  /** Public sign-up. The password is issued when the school is approved. */
+  async register(dto: NewSchoolDto) {
+    await this.createSchool(dto, temporaryPassword(), { status: 'PENDING' });
     const { registrationFee } = await this.prisma.platform.plan.findUniqueOrThrow({
       where: { code: 'TRIAL' },
     });
     return {
-      message: 'Registration received. The school can sign in once approved.',
+      message: 'Registration received. You will be given a password once the school is approved.',
       registrationFee,
     };
   }
 
   /** Created by the platform admin, so it is active straight away. */
   async createByAdmin({ waiveFee, trialEndsAt, ...dto }: CreateSchoolDto) {
-    const temporaryPassword = randomBytes(9).toString('base64url');
-    const school = await this.createSchool(dto, temporaryPassword, {
+    const password = temporaryPassword();
+    const school = await this.createSchool(dto, password, {
       status: 'ACTIVE',
       approvedAt: new Date(),
       trialEndsAt: trialEnd(trialEndsAt),
       registrationFeeWaived: waiveFee ?? false,
     });
-    return { id: school.id, code: school.code, username: dto.username.toLowerCase(), temporaryPassword };
+    return {
+      id: school.id,
+      code: school.code,
+      signInWith: dto.email.toLowerCase(),
+      temporaryPassword: password,
+    };
   }
 
   list(status?: SchoolStatus) {
@@ -90,6 +95,12 @@ export class PlatformService {
         registrationFeeWaived: waived,
       },
     });
+
+    const admin = await this.prisma.platform.user.findFirstOrThrow({
+      where: { memberships: { some: { schoolId: id, roles: { some: { role: { code: 'SCHOOL_ADMIN' } } } } } },
+    });
+    // Handed to the school's admin by the platform admin.
+    return { signInWith: admin.email, temporaryPassword: await this.setPassword(admin.id) };
   }
 
   async reject(id: string, reason: string) {
@@ -119,6 +130,33 @@ export class PlatformService {
     }
   }
 
+  /** For accounts a school cannot reset itself: its own admin, or one shared between schools. */
+  async resetPassword(identifier: string) {
+    const id = identifier.trim();
+    const lower = id.toLowerCase();
+    const user = await this.prisma.platform.user.findFirst({
+      where: {
+        isPlatformAdmin: false,
+        OR: [{ email: lower }, { username: lower }, { phone: { in: [id, normalizePhone(id)] } }],
+      },
+    });
+    if (!user) throw new NotFoundException();
+    return { temporaryPassword: await this.setPassword(user.id) };
+  }
+
+  private async setPassword(userId: string) {
+    const password = temporaryPassword();
+    await this.prisma.platform.user.update({
+      where: { id: userId },
+      data: { passwordHash: await argon2.hash(password) },
+    });
+    await this.prisma.platform.loginSession.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return password;
+  }
+
   private async find(id: string) {
     const school = await this.prisma.platform.school.findUnique({ where: { id } });
     if (!school) throw new NotFoundException();
@@ -142,7 +180,7 @@ export class PlatformService {
       const user = await tx.user.create({
         data: {
           fullName: dto.adminName.trim(),
-          username: dto.username.toLowerCase(),
+          username: dto.username?.toLowerCase(),
           email: dto.email.toLowerCase(),
           phone: dto.phone,
           passwordHash,

@@ -1,13 +1,12 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as argon2 from 'argon2';
-import { randomBytes } from 'crypto';
 import { ClsService } from 'nestjs-cls';
 import type { AccessPayload } from '../auth/auth.types';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { TenantService } from '../prisma/tenant.service';
 import { CreateUserDto, STAFF_ROLES, StaffRole, UpdateUserDto } from './users.dto';
+import { temporaryPassword } from '../auth/credentials';
 
-const temporaryPassword = () => randomBytes(9).toString('base64url');
 
 // Never select the whole user: it includes the password hash.
 const MEMBER = {
@@ -27,12 +26,18 @@ export class UsersService {
 
   async list() {
     const members = await this.tenant.run((tx) =>
-      tx.schoolUser.findMany({ select: MEMBER, orderBy: { user: { fullName: 'asc' } } }),
+        tx.schoolUser.findMany({
+        // Staff only: students and parents are managed under /students.
+        where: { roles: { some: { role: { code: { in: [...STAFF_ROLES] } } } } },
+        select: MEMBER,
+        orderBy: { user: { fullName: 'asc' } },
+      }),
     );
     return members.map(({ roles, ...m }) => ({ ...m, roles: roles.map((r) => r.role.code) }));
   }
 
   async create({ fullName, username, email, phone, roles }: CreateUserDto) {
+    if (!email && !phone) throw new BadRequestException('Give a phone number or an email');
     const schoolId = this.cls.get<string>('schoolId');
     const password = temporaryPassword();
     const passwordHash = await argon2.hash(password);
@@ -43,7 +48,7 @@ export class UsersService {
       const user = await tx.user.create({
         data: {
           fullName: fullName.trim(),
-          username: username.toLowerCase(),
+          username: username?.toLowerCase(),
           email: email?.toLowerCase(),
           phone,
           passwordHash,
@@ -54,7 +59,12 @@ export class UsersService {
       return member.id;
     });
 
-    return { id: memberId, username: username.toLowerCase(), temporaryPassword: password };
+     return {
+      id: memberId,
+      username: username?.toLowerCase() ?? null,
+      signInWith: phone ?? email!.toLowerCase(),
+      temporaryPassword: password,
+    };
   }
 
   async update(memberId: string, { status, roles }: UpdateUserDto, actor: AccessPayload) {

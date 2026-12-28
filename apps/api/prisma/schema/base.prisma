@@ -109,6 +109,8 @@ model SchoolUser {
   user        User             @relation(fields: [userId], references: [id])
   roles       UserRole[]
   teaching    TeachingAssignment[]
+  studentRecord Student?
+  children      StudentGuardian[]
   @@unique([schoolId, id])
   @@unique([schoolId, userId])
   @@map("school_users")
@@ -240,6 +242,12 @@ model Student {
   enrolments      Enrolment[]
   marks           Mark[]
   registrations   SubjectRegistration[]
+  // Set once the student has a sign-in account.
+  schoolUserId    String?       @map("school_user_id") @db.Uuid
+  account         SchoolUser?   @relation(fields: [schoolId, schoolUserId], references: [schoolId, id], onDelete: Restrict)
+  guardians       StudentGuardian[]
+
+  @@unique([schoolId, schoolUserId])
   @@unique([schoolId, id])
   @@unique([schoolId, admissionNumber])
   @@map("students")
@@ -413,4 +421,17 @@ model Plan {
   registrationFee     Int      @default(0) @map("registration_fee")
   isAvailable         Boolean  @default(true) @map("is_available")
   @@map("plans")
+}
+
+// A parent or guardian who may see a student's published results.
+model StudentGuardian {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  schoolId     String     @map("school_id") @db.Uuid
+  studentId    String     @map("student_id") @db.Uuid
+  schoolUserId String     @map("school_user_id") @db.Uuid
+  relationship String
+  student      Student    @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  guardian     SchoolUser @relation(fields: [schoolId, schoolUserId], references: [schoolId, id])
+  @@unique([schoolId, studentId, schoolUserId])
+  @@map("student_guardians")
 }

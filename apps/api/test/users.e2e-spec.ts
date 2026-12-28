@@ -27,7 +27,7 @@ describe('user management (e2e)', () => {
     http()
       .post('/users')
       .auth(token, bearer)
-      .send({ fullName: name, username: `${name}-${tag}`, roles: ['TEACHER'], ...extra });
+      .send({ fullName: name, username: `${name}-${tag}`, email: `${name}-${tag}@t.test`, roles: ['TEACHER'], ...extra });
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
