@@ -50,7 +50,14 @@ export class AuthService implements OnModuleInit {
     }
 
     const memberships = await this.activeMemberships(user.id);
-    if (memberships.length === 0) throw new ForbiddenException('No active school membership');
+    if (memberships.length === 0) {
+      const pending = await this.prisma.auth.schoolUser.count({
+        where: { userId: user.id, school: { status: 'PENDING' } },
+      });
+      throw new ForbiddenException(
+        pending ? 'Your school is awaiting approval' : 'No active school membership',
+      );
+    }
 
     if (memberships.length === 1) {
       const [m] = memberships;

@@ -9,6 +9,7 @@ import { UsersModule } from './users/users.module';
 import { StudentsModule } from './students/students.module';
 import { MarksModule } from './marks/marks.module';
 import { ResultsModule } from './results/results.module';
+import { PlatformModule } from './platform/platform.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { ResultsModule } from './results/results.module';
     StudentsModule,
     MarksModule,
     ResultsModule,
+    PlatformModule,
   ],
   controllers: [AppController],
 })

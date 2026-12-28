@@ -7,6 +7,8 @@ import type { SheetStatus } from '../generated/prisma/client';
 import type { Tx } from '../prisma/prisma.service';
 import { TenantService } from '../prisma/tenant.service';
 import type { ClassTermDto, ReturnSheetDto, SheetDto, WithdrawDto } from './results.dto';
+import { GradingService } from './grading.service';
+import { gradeClass, levelOf } from './grading';
 
 // Passed to MarksService.sheet: who may act on a sheet they do not teach.
 const SUBMIT_ANY = ['assessments:manage'];
@@ -37,6 +39,7 @@ export class ResultsService {
     private readonly tenant: TenantService,
     private readonly cls: ClsService,
     private readonly marks: MarksService,
+    private readonly grading: GradingService,
   ) {}
 
   submit(dto: SheetDto, user: AccessPayload) {
@@ -112,9 +115,12 @@ export class ResultsService {
       const rows = [...students.values()].sort(
         (a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName),
       );
-      await tx.publication.create({
-        data: { ...dto, schoolId, publishedById: user.sub, results: { subjects: included, students: rows } },
-      });
+      const { form } = await tx.schoolClass.findUniqueOrThrow({ where: { id: dto.classId } });
+      const level = levelOf(form);
+      const minimums = await this.grading.minimums(tx, level);
+      // The scale is stored too, so a later change does not alter what was released.
+      const results = { level, minimums, subjects: included, students: gradeClass(level, minimums, rows) };
+      await tx.publication.create({ data: { ...dto, schoolId, publishedById: user.sub, results } });
       await this.log(tx, dto, 'PUBLISH', user);
       return { subjects: included.length, students: rows.length };
     });
@@ -132,6 +138,14 @@ export class ResultsService {
     const row = await this.tenant.run((tx) => tx.publication.findFirst({ where: dto }));
     if (!row) throw new NotFoundException('These results are not published');
     return { publishedAt: row.publishedAt, ...(row.results as object) };
+  }
+
+    /** One student's report, taken from the published copy. */
+  async studentReport(studentId: string, dto: ClassTermDto) {
+    const { publishedAt, students, ...rest } = (await this.published(dto)) as any;
+    const student = students.find((s: any) => s.id === studentId);
+    if (!student) throw new NotFoundException('No published results for this student');
+    return { publishedAt, ...rest, student };
   }
 
   history({ termId, classId, subjectId }: SheetDto) {

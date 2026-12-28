@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import type { AccessPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -54,5 +54,10 @@ export class ResultsController {
   @Publish() @Post('withdraw') @HttpCode(204)
   withdraw(@Body() dto: WithdrawDto, @CurrentUser() user: AccessPayload) {
     return this.results.withdraw(dto, user);
+  }
+
+    @View() @Get('students/:studentId')
+  studentReport(@Param('studentId', ParseUUIDPipe) studentId: string, @Query() query: ClassTermDto) {
+    return this.results.studentReport(studentId, query);
   }
 }

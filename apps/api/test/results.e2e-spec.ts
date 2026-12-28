@@ -93,6 +93,7 @@ describe('results workflow (e2e)', () => {
   afterAll(async () => {
     await app.close();
     const where = { schoolId: { in: schoolIds } };
+    await platform.gradingScale.deleteMany({ where });
     await platform.publication.deleteMany({ where });
     await platform.resultEvent.deleteMany({ where });
     await platform.resultSheet.deleteMany({ where });
@@ -144,6 +145,16 @@ describe('results workflow (e2e)', () => {
   it('serves the frozen copy and blocks changes until withdrawn', async () => {
     const res = await call('get', `/results?${query()}`, teacher).expect(200);
     expect(res.body.students[0].totals[subjectId]).toBe(67);
+        expect(res.body.students[0].grades[subjectId]).toBe('B');
+    expect(res.body.students[0].position).toBe(1);
+
+    // Changing the scale later leaves the published copy alone.
+    await call('put', '/grading/JCE', teacher).send({ minimums: [60, 50, 45, 40, 0] }).expect(403);
+    await call('put', '/grading/JCE', officer).send({ minimums: [60, 50] }).expect(400);
+    await call('put', '/grading/JCE', officer).send({ minimums: [60, 50, 45, 40, 0] }).expect(204);
+    const report = await call('get', `/results/students/${studentId}?${query()}`, teacher).expect(200);
+    expect(report.body.student.grades[subjectId]).toBe('B');
+    await call('get', `/results/students/${studentId}?${query()}`, outsider).expect(404);
     await act('sheets/return', head, { ...key(), note: 'Late change' }).expect(409);
     await act('withdraw', head, { termId, classId, note: 'Correction' }).expect(204);
     await call('get', `/results?${query()}`, teacher).expect(404);
