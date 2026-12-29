@@ -81,6 +81,7 @@ model User {
   status          UserStatus     @default(ACTIVE)
   isPlatformAdmin Boolean        @default(false) @map("is_platform_admin")
   lastLoginAt     DateTime?      @map("last_login_at") @db.Timestamptz
+  mustChangePassword Boolean     @default(false) @map("must_change_password")
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   memberships     SchoolUser[]
@@ -434,4 +435,17 @@ model StudentGuardian {
   guardian     SchoolUser @relation(fields: [schoolId, schoolUserId], references: [schoolId, id])
   @@unique([schoolId, studentId, schoolUserId])
   @@map("student_guardians")
+}
+
+// Append-only record of who took data out or brought it in.
+model DataTransfer {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  kind      String
+  rows      Int
+  details   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  @@index([schoolId, createdAt])
+  @@map("data_transfers")
 }

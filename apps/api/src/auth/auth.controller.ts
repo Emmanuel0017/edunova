@@ -50,8 +50,8 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Get('me')
-  me(@CurrentUser() user: AccessPayload) {
-    return user;
+  async me(@CurrentUser() user: AccessPayload) {
+    return { ...user, passwordReminder: await this.auth.passwordReminder(user.sub) };
   }
 
   @ApiBearerAuth()

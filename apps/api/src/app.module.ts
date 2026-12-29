@@ -12,6 +12,7 @@ import { ResultsModule } from './results/results.module';
 import { PlatformModule } from './platform/platform.module';
 import { AccountsModule } from './accounts/accounts.module';
 import { PortalModule } from './portal/portal.module';
+import { TransfersModule } from './transfers/transfer.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { PortalModule } from './portal/portal.module';
     PlatformModule,
     AccountsModule,
     PortalModule,
+    TransfersModule,
   ],
   controllers: [AppController],
 })

@@ -165,7 +165,7 @@ export class AccountsService {
       const user =
         found[0] ??
         (await tx.user.create({
-          data: { fullName: fullName.trim(), username, email: lowerEmail, phone, passwordHash },
+          data: { fullName: fullName.trim(), username, email: lowerEmail, phone, passwordHash, mustChangePassword: true },
         }));
 
       let member = await tx.schoolUser.findFirst({ where: { schoolId, userId: user.id } });

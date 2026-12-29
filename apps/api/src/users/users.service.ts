@@ -52,6 +52,7 @@ export class UsersService {
           email: email?.toLowerCase(),
           phone,
           passwordHash,
+          mustChangePassword: true,
         },
       });
       const member = await tx.schoolUser.create({ data: { schoolId, userId: user.id } });

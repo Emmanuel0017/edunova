@@ -20,15 +20,15 @@ const ROLES: Record<RoleCode, { name: string; permissions: string[] }> = {
   SUPER_ADMIN: { name: 'Platform Super Admin', permissions: ['platform:manage'] },
   SCHOOL_ADMIN: {
     name: 'School Admin',
-    permissions: ['school:manage', 'users:manage', 'academics:manage', 'results:view', 'academics:view', 'students:view', 'students:manage'],
+    permissions: ['school:manage', 'users:manage', 'academics:manage', 'results:view', 'academics:view', 'students:view', 'students:manage', 'students:export', 'results:export'],
   },
   HEAD_TEACHER: {
     name: 'Head Teacher',
-    permissions: ['results:view', 'results:approve', 'results:publish', 'academics:view', 'students:view'],
+    permissions: ['results:view', 'results:approve', 'results:publish', 'academics:view', 'students:view', 'students:export', 'results:export'],
   },
   EXAM_OFFICER: {
     name: 'Exam Officer',
-    permissions: ['assessments:manage', 'results:view', 'results:process', 'academics:view', 'students:view', 'students:manage'],
+    permissions: ['assessments:manage', 'results:view', 'results:process', 'academics:view', 'students:view', 'students:manage', 'students:export', 'results:export'],
   },
   TEACHER: { name: 'Teacher', permissions: ['marks:enter', 'results:view', 'academics:view', 'students:view'] },
   STUDENT: { name: 'Student', permissions: ['results:view-own'] },

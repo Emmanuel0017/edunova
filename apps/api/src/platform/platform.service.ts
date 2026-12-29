@@ -184,6 +184,7 @@ export class PlatformService {
           email: dto.email.toLowerCase(),
           phone: dto.phone,
           passwordHash,
+          mustChangePassword: true,
         },
       });
       const member = await tx.schoolUser.create({ data: { schoolId: school.id, userId: user.id } });

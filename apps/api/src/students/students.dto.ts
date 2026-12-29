@@ -10,9 +10,9 @@ const STATUSES = ['ACTIVE', 'TRANSFERRED', 'WITHDRAWN', 'GRADUATED'] as const;
 const Optional = () => ValidateIf((_, value) => value !== undefined);
 
 export class NewStudentDto {
-  @IsString() @IsNotEmpty() @MaxLength(30)
-  admissionNumber!: string;
-
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(30)
+  admissionNumber?: string;
+  
   @IsString() @IsNotEmpty() @MaxLength(60)
   firstName!: string;
 

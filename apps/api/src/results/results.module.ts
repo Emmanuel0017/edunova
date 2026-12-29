@@ -9,5 +9,6 @@ import { ResultsService } from './results.service';
   imports: [MarksModule],
   controllers: [ResultsController, GradingController],
   providers: [ResultsService, GradingService],
+  exports: [ResultsService]
 })
 export class ResultsModule {}

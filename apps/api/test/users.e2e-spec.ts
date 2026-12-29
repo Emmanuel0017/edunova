@@ -99,13 +99,15 @@ describe('user management (e2e)', () => {
     await http().post('/auth/refresh').send({ refreshToken: old.refreshToken }).expect(401);
 
     const next = (await login(body.username, reset.body.temporaryPassword).expect(200)).body;
+    expect(next.passwordReminder).toBe(true);
     await http()
       .post('/auth/change-password')
       .auth(next.accessToken, bearer)
       .send({ currentPassword: reset.body.temporaryPassword, newPassword: 'a much better secret' })
       .expect(204);
     await http().post('/auth/refresh').send({ refreshToken: next.refreshToken }).expect(401);
-    await login(body.username, 'a much better secret').expect(200);
+    const changed = await login(body.username, 'a much better secret').expect(200);
+    expect(changed.body.passwordReminder).toBe(false);
   });
 
   it('suspends a member, but never yourself', async () => {

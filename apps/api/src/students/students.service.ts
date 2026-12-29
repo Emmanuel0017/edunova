@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { TenantService } from '../prisma/tenant.service';
+import { admissionNumbers } from './admission-numbers';
 import type { EnrolmentDto, ImportStudentsDto, ListStudentsDto, UpdateStudentDto } from './students.dto';
 
 @Injectable()
@@ -25,10 +26,11 @@ export class StudentsService {
   import({ academicYearId, classId, students }: ImportStudentsDto) {
     const schoolId = this.cls.get<string>('schoolId');
     return this.tenant.run(async (tx) => {
+      const numbers = await admissionNumbers(tx, academicYearId, students);
       const created = await tx.student.createManyAndReturn({
-        data: students.map((s) => ({
+        data: students.map((s, i) => ({
           schoolId,
-          admissionNumber: s.admissionNumber.trim().toUpperCase(),
+          admissionNumber: numbers[i],
           firstName: s.firstName.trim(),
           lastName: s.lastName.trim(),
           sex: s.sex,

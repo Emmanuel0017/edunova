@@ -168,6 +168,7 @@ export class AuthService implements OnModuleInit {
       roles: input.roles,
     };
     return {
+      passwordReminder: await this.passwordReminder(input.userId),
       accessToken: await this.jwt.signAsync(payload, { audience: 'access', expiresIn: '15m' }),
       refreshToken: `${sessionId}.${secret}`,
     };
@@ -205,12 +206,20 @@ export class AuthService implements OnModuleInit {
     }
     await this.prisma.auth.user.update({
       where: { id: userId },
-      data: { passwordHash: await argon2.hash(newPassword) },
+      data: { passwordHash: await argon2.hash(newPassword), mustChangePassword: false },
     });
     // Signs out every device, including this one.
     await this.prisma.auth.loginSession.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+  }
+
+    async passwordReminder(userId: string) {
+    const user = await this.prisma.auth.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { mustChangePassword: true },
+    });
+    return user.mustChangePassword;
   }
 }
