@@ -3,6 +3,8 @@ import { ApiBearerAuth } from '@nestjs/swagger';
 import { RequirePermission } from '../auth/permissions.decorator';
 import { ClassAccountsDto, GuardianDto, StudentAccountDto } from './accounts.dto';
 import { AccountsService } from './accounts.service';
+import { CurrentUser } from '../auth/current-user.decorator';
+import type { AccessPayload } from '../auth/auth.types';
 
 const View = () => RequirePermission('students:view');
 const Manage = () => RequirePermission('students:manage');
@@ -28,8 +30,8 @@ export class AccountsController {
   }
 
   @View() @Get(':id/guardians')
-  guardians(@Param('id', ParseUUIDPipe) id: string) {
-    return this.accounts.guardians(id);
+  guardians(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AccessPayload) {
+    return this.accounts.guardians(id, user);
   }
 
   @Manage() @Post(':id/guardians')

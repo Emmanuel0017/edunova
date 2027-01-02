@@ -112,6 +112,7 @@ model SchoolUser {
   teaching    TeachingAssignment[]
   studentRecord Student?
   children      StudentGuardian[]
+  formTeachers FormTeacher[]
   @@unique([schoolId, id])
   @@unique([schoolId, userId])
   @@map("school_users")
@@ -153,6 +154,7 @@ model AcademicYear {
   teaching  TeachingAssignment[]
   enrolments Enrolment[]
   registrations SubjectRegistration[]
+  formTeachers FormTeacher[]
   @@unique([schoolId, id])
   @@unique([schoolId, name])
   @@map("academic_years")
@@ -182,6 +184,7 @@ model SchoolClass {
   teaching TeachingAssignment[]
   enrolments Enrolment[]
   assessments Assessment[]
+  formTeachers FormTeacher[]
   @@unique([schoolId, id])
   @@unique([schoolId, name])
   @@map("classes")
@@ -448,4 +451,18 @@ model DataTransfer {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   @@index([schoolId, createdAt])
   @@map("data_transfers")
+}
+
+// The teacher responsible for a class in one academic year.
+model FormTeacher {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  schoolId       String       @map("school_id") @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  classId        String       @map("class_id") @db.Uuid
+  schoolUserId   String       @map("school_user_id") @db.Uuid
+  academicYear   AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  schoolClass    SchoolClass  @relation(fields: [schoolId, classId], references: [schoolId, id])
+  teacher        SchoolUser   @relation(fields: [schoolId, schoolUserId], references: [schoolId, id])
+  @@unique([schoolId, academicYearId, classId])
+  @@map("form_teachers")
 }

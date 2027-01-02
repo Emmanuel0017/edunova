@@ -3,6 +3,8 @@ import { ClsService } from 'nestjs-cls';
 import { TenantService } from '../prisma/tenant.service';
 import { admissionNumbers } from './admission-numbers';
 import type { EnrolmentDto, ImportStudentsDto, ListStudentsDto, UpdateStudentDto } from './students.dto';
+import type { AccessPayload } from '../auth/auth.types';
+import { assertOwnClass, ownClasses, seesAllClasses } from '../academics/class-access';
 
 @Injectable()
 export class StudentsService {
@@ -11,17 +13,29 @@ export class StudentsService {
     private readonly cls: ClsService,
   ) {}
 
-  list({ academicYearId, classId }: ListStudentsDto) {
+  /** Teachers see only the classes they teach or look after. */
+  list({ academicYearId, classId }: ListStudentsDto, user: AccessPayload) {
     if (classId && !academicYearId) throw new BadRequestException('academicYearId is required with classId');
-    return this.tenant.run((tx) =>
-      tx.student.findMany({
-        where: academicYearId ? { enrolments: { some: { academicYearId, classId } } } : {},
+    return this.tenant.run(async (tx) => {
+      let where = {};
+      if (academicYearId) where = { enrolments: { some: { academicYearId, classId } } };
+      if (!seesAllClasses(user)) {
+        if (classId) await assertOwnClass(tx, user, { academicYearId: academicYearId!, classId });
+        else {
+          const mine = (await ownClasses(tx, user)).filter(
+            (c) => !academicYearId || c.academicYearId === academicYearId,
+          );
+          // An empty OR matches nobody, which is right for a teacher with no class.
+          where = { enrolments: { some: { OR: mine } } };
+        }
+      }
+      return tx.student.findMany({
+        where,
         select: { id: true, admissionNumber: true, firstName: true, lastName: true, sex: true, status: true },
         orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-      }),
-    );
+      });
+    });
   }
-
   /** All or nothing: one bad row means no student from the batch is saved. */
   import({ academicYearId, classId, students }: ImportStudentsDto) {
     const schoolId = this.cls.get<string>('schoolId');

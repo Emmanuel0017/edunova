@@ -33,13 +33,14 @@ export class MarksService {
   }
 
   marksheet(query: SheetQueryDto, user: AccessPayload) {
-    return this.tenant.run((tx) => this.sheet(tx, query, user, VIEW_ALL));
+    // The form teacher may read every subject's sheet for their class, but not change it.
+    return this.tenant.run((tx) => this.sheet(tx, query, user, VIEW_ALL, true));
   }
 
   /** The sheet with its totals. `anyClass` lists permissions that skip the teaching check. */
-  async sheet(tx: Tx, query: SheetQueryDto, user: AccessPayload, anyClass: string[]) {
+  async sheet(tx: Tx, query: SheetQueryDto, user: AccessPayload, anyClass: string[], formTeacherToo = false) {
     const { termId, classId, subjectId } = query;
-    const { term, form } = await this.context(tx, query, user, anyClass);
+    const { term, form } = await this.context(tx, query, user, anyClass, formTeacherToo);
     const assessments = await tx.assessment.findMany({
       where: { termId, classId, subjectId },
       include: { marks: true },
@@ -148,7 +149,13 @@ export class MarksService {
   }
 
   /** Loads the term and class, and checks this user may work on this subject there. */
-  private async context(tx: Tx, { termId, classId, subjectId }: SheetQueryDto, user: AccessPayload, anyClass: string[]) {
+  private async context(
+    tx: Tx,
+    { termId, classId, subjectId }: SheetQueryDto,
+    user: AccessPayload,
+    anyClass: string[],
+    formTeacherToo = false,
+  ) {
     const term = await tx.term.findUnique({ where: { id: termId } });
     const schoolClass = await tx.schoolClass.findUnique({ where: { id: classId } });
     if (!term || !schoolClass || !(await tx.subject.findUnique({ where: { id: subjectId } }))) {
@@ -162,7 +169,12 @@ export class MarksService {
       const assigned = await tx.teachingAssignment.count({
         where: { classId, subjectId, academicYearId: term.academicYearId, teacher: { userId: user.sub } },
       });
-      if (!assigned) throw new ForbiddenException('You do not teach this subject in this class');
+      const looksAfter =
+        formTeacherToo &&
+        (await tx.formTeacher.count({
+          where: { classId, academicYearId: term.academicYearId, teacher: { userId: user.sub } },
+        }));
+      if (!assigned && !looksAfter) throw new ForbiddenException('You do not teach this subject in this class');
     }
     return { term, form: schoolClass.form };
   }

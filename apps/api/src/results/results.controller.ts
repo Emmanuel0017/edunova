@@ -15,14 +15,24 @@ const Publish = () => RequirePermission('results:publish');
 export class ResultsController {
   constructor(private readonly results: ResultsService) {}
 
+  // Which classes a teacher may read is checked in the service.
   @View() @Get()
-  published(@Query() query: ClassTermDto) {
-    return this.results.published(query);
+  published(@Query() query: ClassTermDto, @CurrentUser() user: AccessPayload) {
+    return this.results.published(query, user);
+  }
+
+  @View() @Get('students/:studentId')
+  studentReport(
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+    @Query() query: ClassTermDto,
+    @CurrentUser() user: AccessPayload,
+  ) {
+    return this.results.studentReport(studentId, query, user);
   }
 
   @View() @Get('progress')
-  progress(@Query() query: ClassTermDto) {
-    return this.results.progress(query);
+  progress(@Query() query: ClassTermDto, @CurrentUser() user: AccessPayload) {
+    return this.results.progress(query, user);
   }
 
   @Approve() @Get('history')
@@ -54,10 +64,5 @@ export class ResultsController {
   @Publish() @Post('withdraw') @HttpCode(204)
   withdraw(@Body() dto: WithdrawDto, @CurrentUser() user: AccessPayload) {
     return this.results.withdraw(dto, user);
-  }
-
-    @View() @Get('students/:studentId')
-  studentReport(@Param('studentId', ParseUUIDPipe) studentId: string, @Query() query: ClassTermDto) {
-    return this.results.studentReport(studentId, query);
   }
 }

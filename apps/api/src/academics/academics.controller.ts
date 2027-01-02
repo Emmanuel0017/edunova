@@ -1,8 +1,10 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { RequirePermission } from '../auth/permissions.decorator';
 import { AcademicsService } from './academics.service';
-import { AssignTeacherDto, CreateClassDto, CreateSubjectDto, CreateYearDto } from './academics.dto';
+import { AssignTeacherDto, CreateClassDto, CreateSubjectDto, CreateYearDto, FormTeacherDto } from './academics.dto';
+import { CurrentUser } from '../auth/current-user.decorator';
+import type { AccessPayload } from '../auth/auth.types';
 
 const View = () => RequirePermission('academics:view');
 const Manage = () => RequirePermission('academics:manage');
@@ -58,5 +60,28 @@ export class AcademicsController {
   @Manage() @Delete('assignments/:id') @HttpCode(204)
   removeAssignment(@Param('id', ParseUUIDPipe) id: string) {
     return this.academics.removeAssignment(id);
+  }
+
+    @View() @Get('my-classes')
+  myClasses(@CurrentUser() user: AccessPayload) {
+    return this.academics.myClasses(user.sub);
+  }
+
+  @View() @Get('form-teachers')
+  listFormTeachers(@Query('academicYearId', ParseUUIDPipe) academicYearId: string) {
+    return this.academics.listFormTeachers(academicYearId);
+  }
+
+  @Manage() @Put('classes/:classId/form-teacher') @HttpCode(204)
+  setFormTeacher(@Param('classId', ParseUUIDPipe) classId: string, @Body() dto: FormTeacherDto) {
+    return this.academics.setFormTeacher(classId, dto);
+  }
+
+  @Manage() @Delete('classes/:classId/form-teacher') @HttpCode(204)
+  removeFormTeacher(
+    @Param('classId', ParseUUIDPipe) classId: string,
+    @Query('academicYearId', ParseUUIDPipe) academicYearId: string,
+  ) {
+    return this.academics.removeFormTeacher(classId, academicYearId);
   }
 }

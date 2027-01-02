@@ -1,5 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
+import type { AccessPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/current-user.decorator';
 import { RequirePermission } from '../auth/permissions.decorator';
 import { EnrolmentDto, ImportStudentsDto, ListStudentsDto, UpdateStudentDto } from './students.dto';
 import { StudentsService } from './students.service';
@@ -13,8 +15,8 @@ export class StudentsController {
   constructor(private readonly students: StudentsService) {}
 
   @View() @Get()
-  list(@Query() query: ListStudentsDto) {
-    return this.students.list(query);
+  list(@Query() query: ListStudentsDto, @CurrentUser() user: AccessPayload) {
+    return this.students.list(query, user);
   }
 
   @Manage() @Post('import')

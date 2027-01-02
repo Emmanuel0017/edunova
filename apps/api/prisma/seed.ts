@@ -30,7 +30,10 @@ const ROLES: Record<RoleCode, { name: string; permissions: string[] }> = {
     name: 'Exam Officer',
     permissions: ['assessments:manage', 'results:view', 'results:process', 'academics:view', 'students:view', 'students:manage', 'students:export', 'results:export'],
   },
-  TEACHER: { name: 'Teacher', permissions: ['marks:enter', 'results:view', 'academics:view', 'students:view'] },
+  TEACHER: {
+    name: 'Teacher',
+    permissions: ['marks:enter', 'results:view', 'academics:view', 'students:view', 'students:export', 'results:export'],
+  },
   STUDENT: { name: 'Student', permissions: ['results:view-own'] },
   PARENT: { name: 'Parent/Guardian', permissions: ['results:view-child'] },
 };

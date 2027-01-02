@@ -5,6 +5,8 @@ import { temporaryPassword } from '../auth/credentials';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { TenantService } from '../prisma/tenant.service';
 import type { ClassAccountsDto, GuardianDto, StudentAccountDto } from './accounts.dto';
+import { assertFormTeacherOfStudent } from '../academics/class-access';
+import type { AccessPayload } from '../auth/auth.types';
 
 interface Person {
   fullName: string;
@@ -66,17 +68,19 @@ export class AccountsService {
     return this.resetPassword(student.schoolUserId);
   }
 
-  async guardians(studentId: string) {
-    const rows = await this.tenant.run((tx) =>
-      tx.studentGuardian.findMany({
+  /** Parents' contacts: the form teacher and school leadership only. */
+  async guardians(studentId: string, user: AccessPayload) {
+    const rows = await this.tenant.run(async (tx) => {
+      await assertFormTeacherOfStudent(tx, user, studentId);
+      return tx.studentGuardian.findMany({
         where: { studentId },
         select: {
           id: true,
           relationship: true,
           guardian: { select: { user: { select: { fullName: true, email: true, phone: true } } } },
         },
-      }),
-    );
+      });
+    });
     return rows.map(({ id, relationship, guardian }) => ({ id, relationship, ...guardian.user }));
   }
 
@@ -165,7 +169,7 @@ export class AccountsService {
       const user =
         found[0] ??
         (await tx.user.create({
-          data: { fullName: fullName.trim(), username, email: lowerEmail, phone, passwordHash, mustChangePassword: true },
+          data: { fullName: fullName.trim(), username, email: lowerEmail, phone, passwordHash: await argon2.hash(password), mustChangePassword: true },
         }));
 
       let member = await tx.schoolUser.findFirst({ where: { schoolId, userId: user.id } });

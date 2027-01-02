@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { TenantService } from '../prisma/tenant.service';
-import type { AssignTeacherDto, CreateClassDto, CreateSubjectDto, CreateYearDto } from './academics.dto';
+import type { AssignTeacherDto, CreateClassDto, CreateSubjectDto, CreateYearDto, FormTeacherDto } from './academics.dto';
 
 @Injectable()
 export class AcademicsService {
@@ -105,5 +105,74 @@ export class AcademicsService {
   async removeAssignment(id: string) {
     const { count } = await this.tenant.run((tx) => tx.teachingAssignment.deleteMany({ where: { id } }));
     if (!count) throw new NotFoundException();
+  }
+
+    listFormTeachers(academicYearId: string) {
+    return this.tenant.run((tx) =>
+      tx.formTeacher.findMany({
+        where: { academicYearId },
+        select: {
+          classId: true,
+          schoolClass: { select: { name: true } },
+          teacher: { select: { id: true, user: { select: { fullName: true } } } },
+        },
+        orderBy: { schoolClass: { name: 'asc' } },
+      }),
+    );
+  }
+
+  /** A class has one form teacher a year; setting another replaces them. */
+  async setFormTeacher(classId: string, { academicYearId, schoolUserId }: FormTeacherDto) {
+    const schoolId = this.schoolId;
+    await this.tenant.run(async (tx) => {
+      const teacher = await tx.schoolUser.findFirst({
+        where: { id: schoolUserId, status: 'ACTIVE', roles: { some: { role: { code: 'TEACHER' } } } },
+      });
+      if (!teacher) throw new BadRequestException('That person is not an active teacher at this school');
+      await tx.formTeacher.upsert({
+        where: { schoolId_academicYearId_classId: { schoolId, academicYearId, classId } },
+        update: { schoolUserId },
+        create: { schoolId, academicYearId, classId, schoolUserId },
+      });
+    });
+  }
+
+  async removeFormTeacher(classId: string, academicYearId: string) {
+    const { count } = await this.tenant.run((tx) =>
+      tx.formTeacher.deleteMany({ where: { classId, academicYearId } }),
+    );
+    if (!count) throw new NotFoundException();
+  }
+
+  /** What the signed-in teacher teaches or looks after. */
+  myClasses(userId: string) {
+    const mine = { teacher: { userId } };
+    return this.tenant.run(async (tx) => {
+      const include = { schoolClass: { select: { name: true } }, academicYear: { select: { name: true } } };
+      const teaching = await tx.teachingAssignment.findMany({
+        where: mine,
+        include: { ...include, subject: { select: { id: true, name: true } } },
+      });
+      const form = await tx.formTeacher.findMany({ where: mine, include });
+
+      const classes = new Map<string, any>();
+      for (const row of [...form, ...teaching]) {
+        const key = `${row.academicYearId}:${row.classId}`;
+        const entry = classes.get(key) ?? {
+          academicYearId: row.academicYearId,
+          year: row.academicYear.name,
+          classId: row.classId,
+          className: row.schoolClass.name,
+          formTeacher: false,
+          subjects: [],
+        };
+        if ('subject' in row) entry.subjects.push(row.subject);
+        else entry.formTeacher = true;
+        classes.set(key, entry);
+      }
+      return [...classes.values()].sort(
+        (a, b) => b.year.localeCompare(a.year) || a.className.localeCompare(b.className),
+      );
+    });
   }
 }

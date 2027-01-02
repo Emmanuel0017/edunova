@@ -68,11 +68,19 @@ describe('students (e2e)', () => {
     adminA = await signIn('stadmina', schoolIds[0], 'SCHOOL_ADMIN');
     adminB = await signIn('stadminb', schoolIds[1], 'SCHOOL_ADMIN');
     teacherA = await signIn('stteacher', schoolIds[0], 'TEACHER');
+    // Teachers see only their own classes.
+    const teacher = await platform.schoolUser.findFirstOrThrow({
+      where: { schoolId, user: { username: `stteacher-${tag}` } },
+    });
+    await platform.formTeacher.create({
+      data: { schoolId, academicYearId: yearId, classId: class1C, schoolUserId: teacher.id },
+    });
   });
 
   afterAll(async () => {
     await app.close();
     const where = { schoolId: { in: schoolIds } };
+    await platform.formTeacher.deleteMany({ where });
     await platform.enrolment.deleteMany({ where });
     await platform.student.deleteMany({ where });
     await platform.schoolClass.deleteMany({ where });

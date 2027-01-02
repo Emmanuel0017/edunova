@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { assertOwnClass, assertOwnTermClass, seesAllClasses } from '../academics/class-access';
 import type { AccessPayload } from '../auth/auth.types';
 import type { Tx } from '../prisma/prisma.service';
 import { TenantService } from '../prisma/tenant.service';
@@ -27,6 +28,10 @@ export class TransfersService {
   async exportStudents({ academicYearId, classId, format }: ExportStudentsDto, user: AccessPayload) {
     if (classId && !academicYearId) throw new BadRequestException('academicYearId is required with classId');
     const rows = await this.tenant.run(async (tx) => {
+      if (!seesAllClasses(user)) {
+        if (!academicYearId || !classId) throw new ForbiddenException('Choose your own form class');
+        await assertOwnClass(tx, user, { academicYearId, classId }, 'form');
+      }
       const students = await tx.student.findMany({
         where: academicYearId ? { enrolments: { some: { academicYearId, classId } } } : {},
         include: {
@@ -51,7 +56,8 @@ export class TransfersService {
 
   /** The published copy only, so a file never disagrees with what parents see. */
   async exportResults({ termId, classId, format }: ExportResultsDto, user: AccessPayload) {
-    const published = (await this.results.published({ termId, classId })) as any;
+    await this.tenant.run((tx) => assertOwnTermClass(tx, user, { termId, classId }, 'form'));
+    const published = (await this.results.published({ termId, classId }, user)) as any;
     const { level, subjects, students } = published;
     const header = [
       'Position', 'Admission number', 'First name', 'Surname', 'Sex',

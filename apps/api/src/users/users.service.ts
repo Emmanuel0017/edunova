@@ -51,7 +51,7 @@ export class UsersService {
           username: username?.toLowerCase(),
           email: email?.toLowerCase(),
           phone,
-          passwordHash,
+          passwordHash: await argon2.hash(password),
           mustChangePassword: true,
         },
       });

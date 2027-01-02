@@ -60,3 +60,11 @@ export class AssignTeacherDto {
   @IsUUID()
   schoolUserId!: string;
 }
+
+export class FormTeacherDto {
+  @IsUUID()
+  academicYearId!: string;
+
+  @IsUUID()
+  schoolUserId!: string;
+}

@@ -183,7 +183,7 @@ export class PlatformService {
           username: dto.username?.toLowerCase(),
           email: dto.email.toLowerCase(),
           phone: dto.phone,
-          passwordHash,
+          passwordHash: await argon2.hash(password),
           mustChangePassword: true,
         },
       });

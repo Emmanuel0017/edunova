@@ -9,6 +9,7 @@ import { TenantService } from '../prisma/tenant.service';
 import type { ClassTermDto, ReturnSheetDto, SheetDto, WithdrawDto } from './results.dto';
 import { GradingService } from './grading.service';
 import { gradeClass, levelOf } from './grading';
+import { assertOwnTermClass } from '../academics/class-access';
 
 // Passed to MarksService.sheet: who may act on a sheet they do not teach.
 const SUBMIT_ANY = ['assessments:manage'];
@@ -75,8 +76,9 @@ export class ResultsService {
     });
   }
 
-  progress(dto: ClassTermDto) {
+  progress(dto: ClassTermDto, user: AccessPayload) {
     return this.tenant.run(async (tx) => {
+      await assertOwnTermClass(tx, user, dto);
       const subjects = await this.subjects(tx, dto);
       const rows = [];
       for (const subject of subjects) {
@@ -134,15 +136,18 @@ export class ResultsService {
     });
   }
 
-  async published(dto: ClassTermDto) {
-    const row = await this.tenant.run((tx) => tx.publication.findFirst({ where: dto }));
+  async published({ termId, classId }: ClassTermDto, user: AccessPayload) {
+    const row = await this.tenant.run(async (tx) => {
+      await assertOwnTermClass(tx, user, { termId, classId });
+      return tx.publication.findFirst({ where: { termId, classId } });
+    });
     if (!row) throw new NotFoundException('These results are not published');
     return { publishedAt: row.publishedAt, ...(row.results as object) };
   }
 
     /** One student's report, taken from the published copy. */
-  async studentReport(studentId: string, dto: ClassTermDto) {
-    const { publishedAt, students, ...rest } = (await this.published(dto)) as any;
+  async studentReport(studentId: string, dto: ClassTermDto, user: AccessPayload) {
+    const { publishedAt, students, ...rest } = (await this.published(dto, user)) as any;
     const student = students.find((s: any) => s.id === studentId);
     if (!student) throw new NotFoundException('No published results for this student');
     return { publishedAt, ...rest, student };
